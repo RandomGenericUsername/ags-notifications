@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased — surface-aware icon resolution + consumer declaration
+
+- The progress-card icons now resolve through the platform's surface-aware live
+  source: `resolveIconPath` calls
+  `runtimeResolveVariant(group, "dark-glass", variant)` instead of the
+  pre-surface two-argument `registryProvider.resolve(group, variant)`. The
+  two-argument call answered `null` under platform v1.8.1, so every progress
+  tile silently fell back to its glyph placeholder; the fallback itself is
+  unchanged. `wallpaper-progress` serves `dark-glass` only.
+- Add `icon-consumers.yaml`: this app's declaration for the platform consumer
+  contract (`id: notifications`, `surfaces: [dark-glass]`, group
+  `wallpaper-progress` painted in the progress cards). It is validated by the
+  new `tests/icon-consumers.test.mjs` gate.
+- Bump the local/CI `ags-platform` pin from `v1.1.0` to `v1.8.1`. `contracts`
+  stays `v0.12.0`.
+
 ## Unreleased — ags-platform v1.1.0 / contracts v0.12.0 pin
 
 - Bump the local/CI `ags-platform` pin from `v1.0.1` to `v1.1.0` and the

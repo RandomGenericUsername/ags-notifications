@@ -8,9 +8,10 @@ import app from "ags/gtk4/app"
 // copies. Topics are the contract names, passed as literals exactly as the bar
 // does for `capture.state`.
 import { domainEvents, type DomainPayload } from "ags-platform/adapters/event-bus"
-// The platform's registry-backed IconProvider (spine AD-4/AD-7) replaces the
-// app-local icon-registry.ts copy.
-import { registryProvider } from "ags-platform/adapters/icon"
+// The live runtime icon source (spine AD-4/AD-7/AD-16): the app resolves the
+// card icons out of the manifest the runtime emits, on the surface the card
+// really paints. The vendored registry is only the platform's own fallback.
+import { runtimeResolveVariant } from "ags-platform/adapters/icon-runtime"
 import type { ReadAccessor } from "ags-platform/ports/reactive"
 // The cards' PURE model (value formatting + stage mapping): extracted so
 // `make notifications-tests` can execute it without the desktop stack.
@@ -36,14 +37,21 @@ type WallpaperPayload = DomainPayload
 type SpeedTestPayload = DomainPayload
 
 /**
- * The app's icon needs a FILE path; the platform `IconProvider` answers with a
- * tagged `IconSource` — a rendered `file` or a symbolic `name` (AD-18). Only a
- * file is usable here; anything else (no art for the group/variant, or a bare
- * desktop's symbolic name) falls through to the caller's fallback tile.
+ * The surface the progress cards paint on. `wallpaper-progress` serves exactly
+ * this one surface (`icons.json`), so it is the only surface that can ever
+ * answer; passing it is what the surface-aware lookup requires (the pre-surface
+ * two-argument resolve answered `null` and blanked every tile).
+ */
+const CARD_ICON_SURFACE = "dark-glass"
+
+/**
+ * The app's icon needs a FILE path; the surface-aware runtime lookup answers
+ * with the rendered artifact path or `null` (no art for the group/variant on
+ * this surface, a bare desktop, or an unwritten runtime manifest). `null` falls
+ * through to the caller's fallback tile.
  */
 function resolveIconPath(group: string, variant: string): string | null {
-  const source = registryProvider.resolve(group, variant)
-  return source !== null && source.kind === "file" ? source.path : null
+  return runtimeResolveVariant(group, CARD_ICON_SURFACE, variant)
 }
 
 // AstalNotifd.Urgency wire values (GIR-verified against
