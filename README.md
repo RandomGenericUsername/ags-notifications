@@ -72,18 +72,20 @@ v2 `palette-refresh` / `{"ok":true}` ack is not produced.
 
 ## Local development
 
-The platform pin is `ags-platform` `v1.8.1` (the surface-aware live icon source
-and the consumer declaration contract) and `contracts` is `v0.12.0` (the
+The platform pin is `ags-platform` `v1.9.0` (the surface-aware live icon source
+and the typed per-app consumer manifest) and `contracts` is `v0.12.0` (the
 Generations v3 contract). Those tags are local-only in this run; the local gates
 use gitignored symlinks under `.dev/`.
 
 ```sh
 mkdir -p .dev/ags-platform
-ln -s ../../../ags-platform .dev/ags-platform/v1.8.1   # or use AGS_PLATFORM_DEV
+ln -s ../../../ags-platform .dev/ags-platform/v1.9.0   # or use AGS_PLATFORM_DEV
 ln -s ../../contracts .dev/contracts                   # or set CONTRACTS_ROOT
 make test          # pure unit tests (Node only)
 make conformance   # manifest + handler + template gate
 make drift         # shared event client <-> contracts drift gate
+make consumer      # icon-consumer.yaml -> icon-consumer.json + registry
+make consumer-check  # fail when the generated consumer artifacts are stale
 make typecheck     # LOCAL desktop stack: ags + GIR declarations
 make bundle        # LOCAL: `ags bundle app.tsx build/ags-notifications.js`
 make gates         # all of the above
@@ -105,8 +107,11 @@ ags request appearance-refresh <genHash> -i notifications
 ```text
 app.tsx                     AGS entry point (instance notifications, daemon)
 app.manifest.json           identity tuple
-lib/                        pure card model
+lib/                        pure card model + consumer manifest model/registry
 ui/                         NotificationsWindow (cards, daemon subscriptions)
+icon-consumer.yaml          authored consumer manifest (doc 118 §4)
+icon-consumer.json          generated manifest the app imports
+consumer-registry.json      generated state/value/condition/action registry
 tests/                      pure unit + manifest/handler/template conformance
 tickets/                    LIFECYCLE, INDEX, _template, this repo's tickets
 scripts/worktree-guard.sh

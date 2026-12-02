@@ -63,16 +63,20 @@ no self-hosted runner and no CI secret dependency.
 - `make bundle` — LOCAL: `ags bundle app.tsx build/ags-notifications.js`.
 - `make gates` — all of the above.
 
-The platform tuple is `ags-platform` v1.8.1 / `contracts` v0.12.0, local-only
+The platform tuple is `ags-platform` v1.9.0 / `contracts` v0.12.0, local-only
 in this run. `.dev/` is gitignored; never commit a fetched platform,
 `node_modules/`, `@girs/`, generated `tsconfig.json` or bundle output.
 
-Icons come from the live runtime source, not the vendored registry:
-`ui/NotificationsWindow.tsx` resolves the progress-card variants through
-`runtimeResolveVariant(group, "dark-glass", variant)` (`wallpaper-progress`
-serves exactly that surface). `icon-consumers.yaml` is this app's
-icon-usage declaration for the platform's consumer contract; it is read and
-cross-checked by `tests/icon-consumers.test.mjs`.
+Icons come from the live runtime source, not the vendored registry. This app
+authors ONE `icon-consumer.yaml` (doc 118 §4): the manifest owns the
+`progress-cards` panel and its `card-picture` / `card-check` slots
+(`wallpaper-progress`, `dark-glass`, literal variants). `make consumer` builds
+`icon-consumer.json` + `consumer-registry.json` from it with python3 + PyYAML
+(the app ships no YAML parser), `make consumer-check` fails on drift, and
+`ui/NotificationsWindow.tsx` resolves the card glyphs through the slot lookup
+(`lib/consumer.ts`, `lib/consumer-model.ts`) instead of naming the group or
+surface. `tests/icon-consumers.test.mjs` validates the manifest, the corpus
+facts, the registry names and the slot lookup.
 
 ## 5. Release
 

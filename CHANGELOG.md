@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased — consumer manifest (doc 118 §4)
+
+- Replace the retired `icon-consumers.yaml` declaration with ONE authored
+  `icon-consumer.yaml`: version 1, `id: notifications`, panel `progress-cards`,
+  slots `card-picture` (`wallpaper-progress`, `dark-glass`, `picture`) and
+  `card-check` (`check-circle`). The progress-card icons now resolve through the
+  slot lookup (`lib/consumer.ts`, `lib/consumer-model.ts`); no call site names a
+  group or surface. The `null` fallback tile is unchanged.
+- Add the build bridge `make consumer` / `make consumer-check`: python3 + PyYAML
+  convert the YAML to `icon-consumer.json`, `lib/consumer-registry.ts` derives
+  `consumer-registry.json` (`states: [progressCardsOpen]`, empty
+  values/conditions/actions), and the platform readers validate the shape, the
+  corpus facts and the code names. `--check` fails on drift.
+- Bump the local/CI `ags-platform` pin from `v1.8.1` to `v1.9.0` (the typed
+  consumer manifest contract). `contracts` stays `v0.12.0`.
+- `tests/icon-consumers.test.mjs` now validates the shipped JSON, the corpus,
+  the registry and the slot lookup instead of the retired declaration.
+
 ## Unreleased — surface-aware icon resolution + consumer declaration
 
 - The progress-card icons now resolve through the platform's surface-aware live
