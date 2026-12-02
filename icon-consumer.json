@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "id": "notifications",
+  "slots": [
+    {
+      "id": "card-picture",
+      "group": "wallpaper-progress",
+      "surface": "dark-glass",
+      "variant": "picture",
+      "size": 25
+    },
+    {
+      "id": "card-check",
+      "group": "wallpaper-progress",
+      "surface": "dark-glass",
+      "variant": "check-circle",
+      "size": 15
+    }
+  ],
+  "panels": [
+    {
+      "id": "progress-cards",
+      "label": "Progress cards",
+      "trigger": {
+        "slot": "card-picture",
+        "open": "progressCardsOpen"
+      },
+      "elements": [
+        {
+          "kind": "icon",
+          "id": "progress-card-picture",
+          "slot": "card-picture"
+        },
+        {
+          "kind": "icon",
+          "id": "progress-card-check",
+          "slot": "card-check"
+        }
+      ]
+    }
+  ]
+}

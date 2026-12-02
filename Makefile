@@ -1,11 +1,13 @@
-.PHONY: help platform-dev contracts-dev deps types test conformance drift ci bundle typecheck gates clean-tags
+.PHONY: help platform-dev contracts-dev deps types test conformance drift ci bundle typecheck gates consumer consumer-check clean-tags
 
 # The program tuple this app builds/tests against (AD-31/AD-34). The platform
-# is v1.8.1 (the surface-aware live icon source + the consumer declaration
-# contract) and contracts is v0.12.0 (the Generations v3 appearance/refresh
-# contract). Both are LOCAL-ONLY in this run: local gates symlink them from
-# .dev/ (gitignored), CI checks out the tags explicitly once published.
-AGS_PLATFORM_VERSION := v1.8.1
+# is v1.9.0 (the surface-aware live icon source + the typed per-app CONSUMER
+# MANIFEST: `ports/consumer-manifest`) and contracts is v0.12.0 (the Generations
+# v3 appearance/refresh contract). This app authors ONE `icon-consumer.yaml`,
+# builds `icon-consumer.json` + `consumer-registry.json` from it and resolves
+# every card glyph through a slot lookup. Both are LOCAL-ONLY in this run: local
+# gates symlink them from .dev/ (gitignored), CI checks out the tags explicitly.
+AGS_PLATFORM_VERSION := v1.9.0
 CONTRACTS_VERSION := v0.12.0
 AGS_PLATFORM_REPO := https://github.com/RandomGenericUsername/ags-platform.git
 AGS_PLATFORM_DEV ?=
@@ -20,11 +22,13 @@ help:
 	@echo "make drift        shared event client <-> contracts drift gate"
 	@echo "make typecheck    desktop-stack tsc gate (LOCAL; needs ags + GIR)"
 	@echo "make bundle       ags bundle smoke build (LOCAL; needs ags)"
-	@echo "make ci           stock-runner gate: test + conformance + drift"
-	@echo "make gates        all local gates: test + conformance + drift + bundle + typecheck"
+	@echo "make ci           stock-runner gate: test + conformance + drift + consumer-check"
+	@echo "make gates        all local gates: test + conformance + drift + consumer-check + bundle + typecheck"
+	@echo "make consumer     regenerate icon-consumer.json + consumer-registry.json from the YAML"
+	@echo "make consumer-check  fail when the generated consumer artifacts are stale"
 	@echo ""
-	@echo "Local-only tuple (platform v1.8.1, contracts v0.12.0): put a checkout/symlink at"
-	@echo "  .dev/ags-platform/v1.8.1  (or AGS_PLATFORM_DEV=/path/to/ags-platform)"
+	@echo "Local-only tuple (platform v1.9.0, contracts v0.12.0): put a checkout/symlink at"
+	@echo "  .dev/ags-platform/v1.9.0  (or AGS_PLATFORM_DEV=/path/to/ags-platform)"
 	@echo "and a contracts checkout at .dev/contracts (or set CONTRACTS_ROOT)."
 
 # The platform shortcut. It MUST point outside node_modules: Node refuses to
@@ -110,7 +114,26 @@ drift: platform-dev contracts-dev
 	CONTRACTS_REPO="$(CONTRACTS_ROOT)" node tests/event-contract-drift.mjs
 
 # Stock-runner gate: exactly what CI runs. No AGS, no GTK, no generated GIR.
-ci: test conformance drift
+ci: test conformance drift consumer-check
+
+# The two generated consumer artifacts, from the AUTHORED manifest. The
+# generator converts icon-consumer.yaml to JSON with the host python3 + PyYAML
+# (no YAML dependency in the app), derives the code registry from
+# `lib/consumer-registry.ts`, validates both with the platform readers, lints
+# the corpus and fails on drift. `--check` is the regen-equals gate.
+consumer: platform-dev
+	@command -v node >/dev/null || { echo "FAIL: consumer: node is not on PATH" >&2; exit 1; }
+	@command -v python3 >/dev/null || { echo "FAIL: consumer: python3 is not on PATH" >&2; exit 1; }
+	@python3 -c 'import yaml' 2>/dev/null || { echo "FAIL: consumer: python3 PyYAML is missing" >&2; exit 1; }
+	@echo "==> consumer: node scripts/gen-icon-consumer.mjs"
+	node scripts/gen-icon-consumer.mjs
+
+consumer-check: platform-dev
+	@command -v node >/dev/null || { echo "FAIL: consumer-check: node is not on PATH" >&2; exit 1; }
+	@command -v python3 >/dev/null || { echo "FAIL: consumer-check: python3 is not on PATH" >&2; exit 1; }
+	@python3 -c 'import yaml' 2>/dev/null || { echo "FAIL: consumer-check: python3 PyYAML is missing" >&2; exit 1; }
+	@echo "==> consumer-check: node scripts/gen-icon-consumer.mjs --check"
+	node scripts/gen-icon-consumer.mjs --check
 
 # AGS bundle smoke build. This catches an esbuild resolution/import error that
 # the pure tests cannot see; it is a LOCAL gate because it needs the ags CLI.
@@ -155,7 +178,7 @@ typecheck: deps types platform-dev
 	echo "    OK: 0 errors in the ags-notifications tree"; \
 	rm -f "$$log"
 
-gates: test conformance drift bundle typecheck
+gates: test conformance drift consumer-check bundle typecheck
 
 clean-tags:
 	@rm -rf build

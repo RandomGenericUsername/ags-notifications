@@ -265,15 +265,15 @@ test("the contracts v0.12.0 manifest schema agrees with the platform", () => {
   )
 })
 
-test("the Makefile and CI pin platform v1.8.1, contracts v0.12.0 and the local contracts link", () => {
+test("the Makefile and CI pin platform v1.9.0, contracts v0.12.0 and the local contracts link", () => {
   const makefile = readText("Makefile")
-  assert.match(makefile, /^AGS_PLATFORM_VERSION := v1\.8\.1$/m)
+  assert.match(makefile, /^AGS_PLATFORM_VERSION := v1\.9\.0$/m)
   assert.match(makefile, /^CONTRACTS_VERSION := v0\.12\.0$/m)
   assert.match(makefile, /^CONTRACTS_ROOT \?= \$\(CURDIR\)\/\.dev\/contracts$/m)
   assert.doesNotMatch(makefile, /^AGS_PLATFORM_VERSION := v1\.1\.0$/m)
 
   const workflow = readText(".github", "workflows", "ci.yml")
-  assert.match(workflow, /ref: v1\.8\.1/)
+  assert.match(workflow, /ref: v1\.9\.0/)
   assert.match(workflow, /ref: v0\.12\.0/)
   assert.doesNotMatch(workflow, /ref: v1\.1\.0/)
   assert.doesNotMatch(workflow, /ref: v0\.8\.0|ref: v0\.9\.0|ref: v0\.7\.0/)
@@ -360,7 +360,7 @@ test("the progress-card icon refresh never rebuilds or dismisses a card", () => 
   assert.doesNotMatch(exported, /dismiss|remove|quit|rebuild/)
 
   const iconRefresh = functionBody(window, "function refreshWallpaperIcon")
-  assert.match(iconRefresh, /resolveIconPath\("wallpaper-progress", "picture"\)/)
+  assert.match(iconRefresh, /resolveCardIcon\("card-picture"\)/)
   assert.match(iconRefresh, /set_from_file/)
   assert.doesNotMatch(iconRefresh, /dismiss|\.remove\(|hideWindow|app\.quit/)
 })

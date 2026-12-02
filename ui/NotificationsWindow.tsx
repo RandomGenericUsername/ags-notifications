@@ -13,6 +13,11 @@ import { domainEvents, type DomainPayload } from "ags-platform/adapters/event-bu
 // really paints. The vendored registry is only the platform's own fallback.
 import { runtimeResolveVariant } from "ags-platform/adapters/icon-runtime"
 import type { ReadAccessor } from "ags-platform/ports/reactive"
+// The authored consumer manifest (built to JSON by `make consumer`) is the ONE
+// place an icon address lives. The card code asks for a SLOT id; group, surface
+// and variant come from `icon-consumer.yaml`, never from the call site.
+import { CONSUMER_MANIFEST } from "../lib/consumer"
+import { resolveSlotSize, resolveSlotVariant } from "../lib/consumer-model"
 // The cards' PURE model (value formatting + stage mapping): extracted so
 // `make notifications-tests` can execute it without the desktop stack.
 import {
@@ -37,21 +42,15 @@ type WallpaperPayload = DomainPayload
 type SpeedTestPayload = DomainPayload
 
 /**
- * The surface the progress cards paint on. `wallpaper-progress` serves exactly
- * this one surface (`icons.json`), so it is the only surface that can ever
- * answer; passing it is what the surface-aware lookup requires (the pre-surface
- * two-argument resolve answered `null` and blanked every tile).
- */
-const CARD_ICON_SURFACE = "dark-glass"
-
-/**
  * The app's icon needs a FILE path; the surface-aware runtime lookup answers
- * with the rendered artifact path or `null` (no art for the group/variant on
+ * with the rendered artifact path or `null` (no art for the slot's address on
  * this surface, a bare desktop, or an unwritten runtime manifest). `null` falls
- * through to the caller's fallback tile.
+ * through to the caller's fallback tile. The address itself comes from the
+ * manifest slot (`card-picture` / `card-check`), so the card never repeats the
+ * group or surface.
  */
-function resolveIconPath(group: string, variant: string): string | null {
-  return runtimeResolveVariant(group, CARD_ICON_SURFACE, variant)
+function resolveCardIcon(slotId: string): string | null {
+  return resolveSlotVariant(CONSUMER_MANIFEST, slotId, runtimeResolveVariant)
 }
 
 // AstalNotifd.Urgency wire values (GIR-verified against
@@ -416,8 +415,8 @@ export function NotificationsWindow(
     tile.add_css_class("wallpaper-progress-icon")
     tile.set_size_request(44, 44)
     const icon = new Gtk.Image()
-    icon.set_pixel_size(25)
-    const iconPath = resolveIconPath("wallpaper-progress", "picture")
+    icon.set_pixel_size(resolveSlotSize(CONSUMER_MANIFEST, "card-picture"))
+    const iconPath = resolveCardIcon("card-picture")
     tile.set_center_widget(icon)
     if (iconPath === null) {
       const fallback = new Gtk.Label({ label: "▧" })
@@ -454,8 +453,8 @@ export function NotificationsWindow(
       marker.add_css_class("wallpaper-progress-marker")
       const markerGlyph = new Gtk.Label({ label: "○" })
       const markerIcon = new Gtk.Image()
-      markerIcon.set_pixel_size(15)
-      const checkCirclePath = resolveIconPath("wallpaper-progress", "check-circle")
+      markerIcon.set_pixel_size(resolveSlotSize(CONSUMER_MANIFEST, "card-check"))
+      const checkCirclePath = resolveCardIcon("card-check")
       if (checkCirclePath !== null) markerIcon.set_from_file(checkCirclePath)
       marker.add_named(markerGlyph, "glyph")
       marker.add_named(markerIcon, "check")
@@ -529,12 +528,12 @@ export function NotificationsWindow(
   }
 
   function refreshWallpaperIcon(): void {
-    const path = resolveIconPath("wallpaper-progress", "picture")
+    const path = resolveCardIcon("card-picture")
     if (path !== null && wallpaperIcon !== null) {
       wallpaperIcon.set_from_file(path)
       wallpaperIconTile?.set_center_widget(wallpaperIcon)
     }
-    const checkCirclePath = resolveIconPath("wallpaper-progress", "check-circle")
+    const checkCirclePath = resolveCardIcon("card-check")
     if (checkCirclePath !== null) {
       for (const { markerIcon, marker } of wallpaperStepRows) {
         markerIcon.set_from_file(checkCirclePath)
@@ -723,8 +722,8 @@ export function NotificationsWindow(
       marker.add_css_class("speedtest-progress-marker")
       const markerGlyph = new Gtk.Label({ label: "○" })
       const markerIcon = new Gtk.Image()
-      markerIcon.set_pixel_size(15)
-      const checkCirclePath = resolveIconPath("wallpaper-progress", "check-circle")
+      markerIcon.set_pixel_size(resolveSlotSize(CONSUMER_MANIFEST, "card-check"))
+      const checkCirclePath = resolveCardIcon("card-check")
       if (checkCirclePath !== null) markerIcon.set_from_file(checkCirclePath)
       marker.add_named(markerGlyph, "glyph")
       marker.add_named(markerIcon, "check")

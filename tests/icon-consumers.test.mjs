@@ -1,38 +1,35 @@
 // ---------------------------------------------------------------------------
-// The icon-consumer declaration gate (spine AD-16/AD-21; platform v1.8.1).
+// The consumer-manifest gate (dotfiles-v3 doc 118 §4/§6; platform v1.9.0).
 //
-// `icon-consumers.yaml` is this app's hand-written account of WHICH corpus
-// groups it paints, on WHICH surface, and from WHICH kind of slot. The platform
-// reader already cross-checks the declaration itself (kebab-case id, version 1,
-// the flat `groups` list against the category union, and every category's
-// RESOLVED surface against the declared `surfaces`); this gate adds the two
-// facts the reader cannot know:
+// `icon-consumer.yaml` is the ONE authored source: it owns the progress cards'
+// slots (group + surface + variant) and the code names the app registers. The
+// build generates `icon-consumer.json` from it (`make consumer`); these tests
+// validate the SHIPPED JSON with the platform readers, lint the corpus facts
+// against the pinned projection and prove the app resolves through the slot
+// lookup instead of hardcoded group/surface strings.
 //
-//   1. the declaration answers for THIS app (`id` == the manifest's `app`);
-//   2. the source really calls through that surface (a declaration that drifts
-//      from the code is the failure this exists to catch).
-//
-// Corpus existence ("does `icons.json` declare the group on that surface?") is
-// a PROVISION-time check (`lintIconConsumers` reads the pinned corpus); this
-// repo pins the platform, not the corpus, so it is not asserted here.
-//
-// A stock runner has no YAML dependency and the contract is JSON-shaped, so the
-// file is read with the small, fail-closed subset reader below: the exact
-// mapping/sequence shape a hand-written declaration needs, and a throw (never a
-// silent empty value) on anything else.
+// `make consumer-check` is the regen-equals drift gate; this suite is the
+// semantic gate.
 //
 // Run from the repo root:  make test
 // ---------------------------------------------------------------------------
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
-import { dirname, resolve } from "node:path"
+import { existsSync, readFileSync } from "node:fs"
+import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import {
-  iconConsumerCategorySurface,
-  readIconConsumerDeclaration,
-} from "ags-platform/ports/icon-consumers"
+  lintConsumerManifest,
+  lintConsumerNames,
+  readConsumerManifest,
+  readConsumerRegistry,
+} from "ags-platform/ports/consumer-manifest"
+import { readIconGroup } from "ags-platform/ports/icon-manifest"
+import {
+  resolveSlotSize,
+  resolveSlotVariant,
+} from "../lib/consumer-model.ts"
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 
@@ -40,193 +37,121 @@ function read(...parts) {
   return readFileSync(resolve(ROOT, ...parts), "utf8")
 }
 
-const DECLARATION_FILE = "icon-consumers.yaml"
-const EXPECTED_ID = "notifications"
-
-/** Drop a `# …` comment, leaving a `#` inside a quoted scalar alone. */
-function stripComment(line) {
-  let quoted = false
-  for (let index = 0; index < line.length; index += 1) {
-    const char = line[index]
-    if (char === '"' || char === "'") quoted = !quoted
-    else if (char === "#" && !quoted && (index === 0 || /\s/.test(line[index - 1]))) {
-      return line.slice(0, index)
-    }
-  }
-  return line
+function readJson(...parts) {
+  return JSON.parse(read(...parts))
 }
 
-/** `key: value` / `key:`; null when the line is not a mapping entry. */
-function pairOf(text, line) {
-  const match = /^([A-Za-z0-9_-]+):(?:\s+(.*))?$/.exec(text)
-  if (match === null) return null
-  return { key: match[1], value: (match[2] ?? "").trim(), line }
+const MANIFEST = readConsumerManifest(readJson("icon-consumer.json"))
+const REGISTRY = readConsumerRegistry(readJson("consumer-registry.json"))
+
+/** The pinned corpus projection the platform ships for build-time lint. */
+function corpus() {
+  const path = resolve(ROOT, "node_modules", "ags-platform", "icons.json")
+  assert.ok(existsSync(path), "run make platform-dev so the pinned corpus is linked")
+  const artifact = JSON.parse(readFileSync(path, "utf8"))
+  const groups = {}
+  const declared = new Set(MANIFEST.slots.map((slot) => slot.group))
+  for (const name of declared) {
+    if (artifact[name] !== undefined) groups[name] = readIconGroup(artifact[name], name)
+  }
+  return groups
 }
 
-/** A plain scalar. Collections/blocks/anchors are refused, not guessed at. */
-function scalarOf(raw, line) {
-  const text = raw.trim()
-  if (
-    text === "" ||
-    text.startsWith("[") ||
-    text.startsWith("{") ||
-    text.startsWith('"') ||
-    text.startsWith("'") ||
-    text.startsWith("|") ||
-    text.startsWith(">") ||
-    text.startsWith("&") ||
-    text.startsWith("*")
-  ) {
-    throw new Error(`${DECLARATION_FILE}:${line}: unsupported YAML scalar ${JSON.stringify(text)}`)
-  }
-  if (/^-?\d+$/.test(text)) return Number(text)
-  if (text === "true") return true
-  if (text === "false") return false
-  return text
-}
-
-/**
- * Read the declaration's YAML subset: `key: scalar`, `key:` + a deeper block,
- * `- scalar`, and `- key: value` sequence entries with indented siblings.
- */
-function parseDeclarationYaml(text) {
-  const lines = []
-  text.split(/\r?\n/).forEach((raw, position) => {
-    const line = stripComment(raw)
-    if (line.trim() === "") return
-    if (/^[ ]*\t/.test(line)) {
-      throw new Error(`${DECLARATION_FILE}:${position + 1}: tabs are not YAML indentation`)
-    }
-    lines.push({
-      indent: line.length - line.trimStart().length,
-      text: line.trim(),
-      line: position + 1,
-    })
-  })
-
-  let at = 0
-  const fail = (line, message) => {
-    throw new Error(`${DECLARATION_FILE}:${line}: ${message}`)
-  }
-
-  function block(indent) {
-    if (lines[at] === undefined || lines[at].indent !== indent) return null
-    return lines[at].text.startsWith("- ") ? sequence(indent) : mapping(indent)
-  }
-
-  function nested(indent, line, key) {
-    const head = lines[at]
-    const value = head !== undefined && head.indent > indent ? block(head.indent) : null
-    if (value === null) fail(line, `"${key}" has no value`)
-    return value
-  }
-
-  function sequence(indent) {
-    const out = []
-    while (at < lines.length && lines[at].indent === indent && lines[at].text.startsWith("- ")) {
-      const entry = lines[at]
-      at += 1
-      const rest = entry.text.slice(2).trim()
-      const pair = pairOf(rest, entry.line)
-      if (pair === null) {
-        out.push(scalarOf(rest, entry.line))
-        continue
-      }
-      const record = {}
-      record[pair.key] =
-        pair.value === "" ? nested(indent, pair.line, pair.key) : scalarOf(pair.value, pair.line)
-      while (at < lines.length && lines[at].indent > indent) {
-        const child = lines[at]
-        if (child.text.startsWith("- ")) fail(child.line, "a sequence entry holds one mapping")
-        at += 1
-        const next = pairOf(child.text, child.line)
-        if (next === null) fail(child.line, `expected "key: value"`)
-        record[next.key] =
-          next.value === ""
-            ? nested(child.indent, next.line, next.key)
-            : scalarOf(next.value, next.line)
-      }
-      out.push(record)
-    }
-    return out
-  }
-
-  function mapping(indent) {
-    const out = {}
-    while (at < lines.length && lines[at].indent === indent && !lines[at].text.startsWith("- ")) {
-      const entry = lines[at]
-      at += 1
-      const pair = pairOf(entry.text, entry.line)
-      if (pair === null) fail(entry.line, `expected "key: value"`)
-      out[pair.key] =
-        pair.value === "" ? nested(indent, pair.line, pair.key) : scalarOf(pair.value, pair.line)
-    }
-    return out
-  }
-
-  const document = lines.length === 0 ? null : block(lines[0].indent)
-  if (document === null) fail(1, "the declaration is empty")
-  if (at !== lines.length) fail(lines[at].line, "unexpected indentation")
-  return document
-}
-
-test("icon-consumers.yaml is this app's declaration and its surfaces are the category union", () => {
-  const declaration = readIconConsumerDeclaration(
-    parseDeclarationYaml(read(DECLARATION_FILE)),
-    EXPECTED_ID,
-  )
-
-  const manifest = JSON.parse(read("app.manifest.json"))
-  assert.equal(declaration.id, manifest.app, "the consumer id is the app id the composition installs")
-  assert.equal(declaration.version, 1)
-
-  const painted = [
-    ...new Set(declaration.categories.map((category) => iconConsumerCategorySurface(category))),
-  ]
+test("icon-consumer.json is the notifications manifest, version 1", () => {
+  const app = readJson("app.manifest.json")
+  assert.equal(MANIFEST.version, 1)
+  assert.equal(MANIFEST.id, app.app, "the consumer id is the app id the composition installs")
   assert.deepEqual(
-    painted.sort(),
-    [...declaration.surfaces].sort(),
-    "the declared surfaces are exactly what the categories paint",
+    MANIFEST.slots.map((slot) => slot.id),
+    ["card-picture", "card-check"],
   )
-  assert.deepEqual(painted, ["dark-glass"], "the progress cards paint the dark-glass surface")
-
-  const groups = [...new Set(declaration.categories.flatMap((category) => [...category.groups]))]
-  assert.deepEqual(groups.sort(), [...declaration.groups].sort())
-
   assert.deepEqual(
-    declaration.categories.map((category) => ({
-      label: category.label,
-      context: category.context,
-      surface: iconConsumerCategorySurface(category),
-      groups: [...category.groups],
-    })),
-    [
-      {
-        label: "Progress cards",
-        context: "card",
-        surface: "dark-glass",
-        groups: ["wallpaper-progress"],
-      },
-    ],
+    MANIFEST.panels.map((panel) => panel.id),
+    ["progress-cards"],
   )
 })
 
-test("the card icons resolve through the surface-aware runtime lookup", () => {
+test("every slot binds a real corpus group, surface and variant", () => {
+  assert.deepEqual(lintConsumerManifest(MANIFEST, corpus()), [])
+  const picture = MANIFEST.slots.find((slot) => slot.id === "card-picture")
+  const check = MANIFEST.slots.find((slot) => slot.id === "card-check")
+  assert.deepEqual(picture, {
+    id: "card-picture",
+    group: "wallpaper-progress",
+    surface: "dark-glass",
+    variant: "picture",
+    size: 25,
+  })
+  assert.deepEqual(check, {
+    id: "card-check",
+    group: "wallpaper-progress",
+    surface: "dark-glass",
+    variant: "check-circle",
+    size: 15,
+  })
+})
+
+test("every code name the manifest uses is registered", () => {
+  assert.deepEqual(lintConsumerNames(MANIFEST, REGISTRY), [])
+  assert.deepEqual(Object.keys(REGISTRY).sort(), ["actions", "conditions", "states", "values"])
+  const states = new Set(REGISTRY.states)
+  for (const panel of MANIFEST.panels) {
+    assert.ok(states.has(panel.trigger.open), `${panel.id} trigger ${panel.trigger.open}`)
+  }
+  // The progress cards render literal variants, so only the trigger flag is a
+  // state; values/conditions/actions stay empty until an element needs them.
+  assert.deepEqual(REGISTRY.values, [])
+  assert.deepEqual(REGISTRY.conditions, [])
+  assert.deepEqual(REGISTRY.actions, [])
+})
+
+test("THE SLOT LOOKUP: the app resolves group/surface/variant from the manifest", () => {
+  const calls = []
+  const resolveArt = (group, surface, variant) => {
+    calls.push({ group, surface, variant })
+    return `/icons/${group}/${variant}@${surface}.svg`
+  }
+
+  assert.equal(
+    resolveSlotVariant(MANIFEST, "card-picture", resolveArt),
+    "/icons/wallpaper-progress/picture@dark-glass.svg",
+  )
+  assert.equal(
+    resolveSlotVariant(MANIFEST, "card-check", resolveArt),
+    "/icons/wallpaper-progress/check-circle@dark-glass.svg",
+  )
+  assert.deepEqual(calls, [
+    { group: "wallpaper-progress", surface: "dark-glass", variant: "picture" },
+    { group: "wallpaper-progress", surface: "dark-glass", variant: "check-circle" },
+  ])
+  assert.equal(resolveSlotSize(MANIFEST, "card-picture"), 25)
+  assert.equal(resolveSlotSize(MANIFEST, "card-check"), 15)
+})
+
+test("the card source asks for slots and keeps the null fallback", () => {
   const window = read("ui", "NotificationsWindow.tsx")
 
   assert.match(
     window,
-    /import \{ runtimeResolveVariant \} from "ags-platform\/adapters\/icon-runtime"/,
-    "the app resolves through the live runtime source, not the vendored registry",
+    /resolveSlotVariant\(CONSUMER_MANIFEST, slotId, runtimeResolveVariant\)/,
+    "the resolver takes the slot's address, not a call-site group/surface",
   )
-  assert.match(window, /const CARD_ICON_SURFACE = "dark-glass"/)
-  assert.match(
+  assert.match(window, /resolveCardIcon\("card-picture"\)/)
+  assert.match(window, /resolveCardIcon\("card-check"\)/)
+  assert.match(window, /resolveSlotSize\(CONSUMER_MANIFEST, "card-picture"\)/)
+  assert.match(window, /resolveSlotSize\(CONSUMER_MANIFEST, "card-check"\)/)
+  assert.doesNotMatch(window, /CARD_ICON_SURFACE/, "the surface moved into the manifest")
+  assert.doesNotMatch(
     window,
-    /runtimeResolveVariant\(group, CARD_ICON_SURFACE, variant\)/,
-    "the call passes the group's real surface",
+    /runtimeResolveVariant\("wallpaper-progress"/,
+    "no call site repeats the group and surface",
   )
-  assert.doesNotMatch(window, /registryProvider\.resolve\(/, "no pre-surface two-argument resolve survives")
 
   // A null resolution keeps the existing fallback glyph/fixture behaviour.
   assert.match(window, /if \(iconPath === null\)[\s\S]{0,200}notif-fallback/)
+})
+
+test("the legacy icon-consumers.yaml declaration is gone", () => {
+  assert.equal(existsSync(resolve(ROOT, "icon-consumers.yaml")), false)
+  assert.ok(read("icon-consumer.yaml").includes("version: 1"))
 })
