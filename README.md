@@ -72,14 +72,14 @@ v2 `palette-refresh` / `{"ok":true}` ack is not produced.
 
 ## Local development
 
-The platform pin is `ags-platform` `v1.9.0` (the surface-aware live icon source
+The platform pin is `ags-platform` `v1.9.1` (the surface-aware live icon source
 and the typed per-app consumer manifest) and `contracts` is `v0.12.0` (the
 Generations v3 contract). Those tags are local-only in this run; the local gates
 use gitignored symlinks under `.dev/`.
 
 ```sh
 mkdir -p .dev/ags-platform
-ln -s ../../../ags-platform .dev/ags-platform/v1.9.0   # or use AGS_PLATFORM_DEV
+ln -s ../../../ags-platform .dev/ags-platform/v1.9.1   # or use AGS_PLATFORM_DEV
 ln -s ../../contracts .dev/contracts                   # or set CONTRACTS_ROOT
 make test          # pure unit tests (Node only)
 make conformance   # manifest + handler + template gate

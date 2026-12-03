@@ -1,13 +1,14 @@
 .PHONY: help platform-dev contracts-dev deps types test conformance drift ci bundle typecheck gates consumer consumer-check clean-tags
 
 # The program tuple this app builds/tests against (AD-31/AD-34). The platform
-# is v1.9.0 (the surface-aware live icon source + the typed per-app CONSUMER
-# MANIFEST: `ports/consumer-manifest`) and contracts is v0.12.0 (the Generations
-# v3 appearance/refresh contract). This app authors ONE `icon-consumer.yaml`,
+# is v1.9.1 (the surface-aware live icon source, the typed per-app CONSUMER
+# MANIFEST: `ports/consumer-manifest`, and the RUNTIME manifest loader:
+# `adapters/consumer-runtime`) and contracts is v0.12.0 (the Generations v3
+# appearance/refresh contract). This app authors ONE `icon-consumer.yaml`,
 # builds `icon-consumer.json` + `consumer-registry.json` from it and resolves
 # every card glyph through a slot lookup. Both are LOCAL-ONLY in this run: local
 # gates symlink them from .dev/ (gitignored), CI checks out the tags explicitly.
-AGS_PLATFORM_VERSION := v1.9.0
+AGS_PLATFORM_VERSION := v1.9.1
 CONTRACTS_VERSION := v0.12.0
 AGS_PLATFORM_REPO := https://github.com/RandomGenericUsername/ags-platform.git
 AGS_PLATFORM_DEV ?=
@@ -27,8 +28,8 @@ help:
 	@echo "make consumer     regenerate icon-consumer.json + consumer-registry.json from the YAML"
 	@echo "make consumer-check  fail when the generated consumer artifacts are stale"
 	@echo ""
-	@echo "Local-only tuple (platform v1.9.0, contracts v0.12.0): put a checkout/symlink at"
-	@echo "  .dev/ags-platform/v1.9.0  (or AGS_PLATFORM_DEV=/path/to/ags-platform)"
+	@echo "Local-only tuple (platform v1.9.1, contracts v0.12.0): put a checkout/symlink at"
+	@echo "  .dev/ags-platform/v1.9.1  (or AGS_PLATFORM_DEV=/path/to/ags-platform)"
 	@echo "and a contracts checkout at .dev/contracts (or set CONTRACTS_ROOT)."
 
 # The platform shortcut. It MUST point outside node_modules: Node refuses to
@@ -92,8 +93,8 @@ types:
 # modules; nothing reachable imports `gi://*` or `ags/*`.
 test: platform-dev
 	@command -v node >/dev/null || { echo "FAIL: test: node is not on PATH" >&2; exit 1; }
-	@echo "==> test: node --test tests/unit.test.mjs tests/card-model.test.ts tests/icon-consumers.test.mjs"
-	node --test tests/unit.test.mjs tests/card-model.test.ts tests/icon-consumers.test.mjs
+	@echo "==> test: node --test tests/unit.test.mjs tests/card-model.test.ts tests/icon-consumers.test.mjs tests/consumer-runtime.test.mjs"
+	node --test tests/unit.test.mjs tests/card-model.test.ts tests/icon-consumers.test.mjs tests/consumer-runtime.test.mjs
 
 # Manifest/handler/template conformance. The platform's own checkAppRepo gate
 # plus the app-specific identity, refresh and non-destructive assertions.
