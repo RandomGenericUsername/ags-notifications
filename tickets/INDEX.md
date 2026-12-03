@@ -17,6 +17,7 @@
 - [REQ-005-generations-v3/ticket.md](./REQ-005-generations-v3/ticket.md) — Migrate notifications to Generations v3 appearance-refresh | `done` | links: worktree .worktrees/REQ-005/, branch ticket/REQ-005-generations-v3, tag v0.5.0
 - [REQ-006-icon-consumers/ticket.md](./REQ-006-icon-consumers/ticket.md) — Resolve the progress-card icons on their real surface and declare icon usage | `done` | links: worktree .worktrees/REQ-006/, branch ticket/REQ-006-icon-consumers, tag v0.5.3
 - [REQ-007-icon-consumer-manifest/ticket.md](./REQ-007-icon-consumer-manifest/ticket.md) — Adopt the consumer manifest: slot-bound icons and a YAML to JSON build bridge | `done` | links: worktree .worktrees/REQ-007/, branch ticket/REQ-007-icon-consumer-manifest, tag v0.5.4
+- [REQ-008-runtime-consumer-manifest/ticket.md](./REQ-008-runtime-consumer-manifest/ticket.md) — Load the consumer manifest from the runtime projection with a bundled fallback | `in-progress` | links: worktree .worktrees/REQ-008/, branch ticket/REQ-008-runtime-consumer-manifest
 
 ## Bugs
 
